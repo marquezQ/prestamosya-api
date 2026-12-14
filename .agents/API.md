@@ -31,10 +31,9 @@ PATCH  /api/users/me/password      → { message } (requiere la contraseña actu
 
 > **Separación de responsabilidades:** `auth` = autenticación ("quién soy"); `users` = cuenta del usuario.
 > **Decisión:** `PATCH /users/me` (editar nombre propio) no existe. El nombre lo establece el super admin al crear
-> la cuenta a petición del cliente y lo editará vía `PATCH /users/:id` (futuro). El usuario autenticado solo puede
+> la cuenta a petición del cliente y lo edita vía `PATCH /api/superadmin/users/:userId`. El usuario autenticado solo puede
 > consultar su perfil (`GET /users/me`) y cambiar su contraseña (`PATCH /users/me/password`).
-> Las rutas de administración del super admin (`GET/POST /users`, `PATCH /users/:id`, `POST /users/:id/reset-password`)
-> se agregarán aquí en el futuro.
+> Las rutas de administración del super admin viven aisladas bajo `/api/superadmin/users*` (ver sección **Super Admin**).
 
 ---
 
@@ -266,6 +265,57 @@ POST   /api/admin/recalculate-overdue → forzar recálculo manual del cron de m
 ```
 
 > **Nota Swagger / Postman:** Al acceder a Swagger UI (`/api`) o importar la colección en Postman (`/api-json`), el endpoint aparece listado bajo la categoría **admin**.
+
+---
+
+## Super Admin (solo rol `superadmin`)
+
+Namespace aislado para el panel web del dueño de la plataforma. Todas las rutas están protegidas por `@Roles('superadmin')` (`RolesGuard` global).
+
+> **Reglas clave:**
+> - El super admin solo gestiona prestamistas con `role = 'admin'` (en v1 no se crean `collector`, ni se consulta/edita a otros `superadmin`).
+> - Al pasar `isActive = false`, `JwtStrategy.validate()` consulta la BD en cada request y expulsa al usuario en su siguiente petición (`401`).
+> - Las rutas sobre carteras ajenas son **estrictamente de solo lectura** (`@Get` únicamente).
+
+### Gestión de prestamistas
+
+```
+GET    /api/superadmin/users                        → UserResponseDto[] (solo role='admin', sin passwordHash)
+POST   /api/superadmin/users                        → UserResponseDto (crea role='admin'; 409 si username duplicado)
+GET    /api/superadmin/users/:userId                → UserResponseDto (404 si no existe o es superadmin)
+PATCH  /api/superadmin/users/:userId                → UserResponseDto (parcial: name?, isActive?)
+POST   /api/superadmin/users/:userId/reset-password → { message } (mínimo 6 caracteres, sin pedir contraseña actual)
+```
+
+### Visibilidad de carteras ajenas (solo lectura)
+
+```
+GET    /api/superadmin/users/:userId/clients                   → Client[] (del prestamista)
+GET    /api/superadmin/users/:userId/clients/:clientId         → ClientProfile
+GET    /api/superadmin/users/:userId/loans                     → LoanListItem[] (?filter=&search=)
+GET    /api/superadmin/users/:userId/loans/:loanId             → LoanDetail
+GET    /api/superadmin/users/:userId/loans/:loanId/installments → Installment[] (archived=false)
+GET    /api/superadmin/users/:userId/guarantees                → UserGuarantee[] (incluye clientName; opcional ?clientId=)
+```
+
+### Estadísticas y Dashboard por prestamista (solo lectura)
+
+```
+GET    /api/superadmin/users/:userId/dashboard             → HomeDashboardResponseDto
+GET    /api/superadmin/users/:userId/stats/monthly         → MonthlyStatsResponseDto (?year=&month=)
+GET    /api/superadmin/users/:userId/stats/monthly-history → MonthlyHistoryItemDto[] (?months=6)
+GET    /api/superadmin/users/:userId/stats/monthly-pdf     → Buffer (binary application/pdf; ?year=&month=)
+```
+
+### Vista global consolidada (toda la plataforma, paginada)
+
+```
+GET    /api/superadmin/overview → PlatformOverviewResponseDto (KPIs globales BOB/USD agregados sin duplicar fórmulas)
+GET    /api/superadmin/clients  → { items: GlobalClientItemDto[], meta } (?search=&status=&userId=&page=1&limit=20)
+GET    /api/superadmin/loans    → { items: GlobalLoanItemDto[], meta } (?status=&userId=&currency=&search=&page=1&limit=20)
+```
+
+> **Paginación global:** `page >= 1` (default `1`) y `limit` entre `1` y `100` (default `20`). `meta` incluye `{ total, page, limit, totalPages }`.
 
 ## Formato de respuestas
 

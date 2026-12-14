@@ -29,7 +29,7 @@ src/
         jwt.strategy.ts
         jwt.strategy.spec.ts
 
-    users/                         ← estándar NestJS (mi cuenta / self-service)
+    users/                         ← estándar NestJS (mi cuenta + servicio compartido para superadmin)
       users.module.ts
       users.controller.ts
       users.service.ts
@@ -37,8 +37,11 @@ src/
       users.docs.ts
       dto/
         user-response.dto.ts
-        update-profile.dto.ts    ← reservado para PATCH /users/:id (super admin, futuro)
+        update-profile.dto.ts
         change-password.dto.ts
+        create-user.dto.ts         ← DTO superadmin (crear prestamista)
+        admin-update-user.dto.ts   ← DTO superadmin (editar nombre / isActive)
+        reset-password.dto.ts      ← DTO superadmin (forzar contraseña)
 
     business-config/               ← estándar NestJS (dominio propio, 1:1 con User)
       business-config.module.ts
@@ -180,10 +183,35 @@ src/
         overdue-processor.service.ts
         overdue-processor.service.spec.ts
 
+    superadmin/                    ← estándar NestJS (panel web dueño, solo @Roles('superadmin'))
+      superadmin.module.ts
+      superadmin.service.ts        ← vistas globales consolidadas + paginación
+      superadmin.service.spec.ts
+      superadmin.docs.ts
+      controllers/
+        superadmin-users.controller.ts
+        superadmin-users.controller.spec.ts
+        superadmin-views.controller.ts
+        superadmin-views.controller.spec.ts
+        superadmin-stats.controller.ts
+        superadmin-stats.controller.spec.ts
+        superadmin-overview.controller.ts
+        superadmin-overview.controller.spec.ts
+      dto/
+        pagination-query.dto.ts
+        search-global-clients.query.dto.ts
+        list-global-loans.query.dto.ts
+        superadmin-overview-response.dto.ts
+
   common/
     cloudinary/                    ← @Global(), inyectable en cualquier módulo
       cloudinary.module.ts
       cloudinary.service.ts
+    decorators/
+      roles.decorator.ts           ← @Roles(...roles) para RolesGuard
+    guards/
+      roles.guard.ts               ← Guard global de autorización por rol
+      roles.guard.spec.ts
     types/
       prisma.types.ts              ← PrismaClientLike / PrismaTransactionClient
     utils/
@@ -214,22 +242,26 @@ src/
 
 ---
 
-## Registro global de guardia — `AppModule`
+## Registro global de guardias — `AppModule`
 
 ```typescript
 {
   provide: APP_GUARD,
-  useClass: JwtAuthGuard,  // Todas las rutas protegidas por defecto
+  useClass: JwtAuthGuard,  // 1. Autenticación: todas las rutas protegidas por defecto
+},
+{
+  provide: APP_GUARD,
+  useClass: RolesGuard,    // 2. Autorización por rol: exige rol si la ruta define @Roles()
 }
 ```
 
-Todas las rutas requieren JWT excepto las marcadas con `@Public()` (actualmente solo `POST /api/auth/login`).
+Todas las rutas requieren JWT excepto las marcadas con `@Public()` (actualmente solo `POST /api/auth/login`). `JwtStrategy.validate()` consulta la BD en cada request para validar `isActive` y obtener el `role` fresco (expulsión inmediata al desactivar usuarios).
 
 > **Separación de responsabilidades por módulo:**
 > - `auth` = **autenticación** (quién soy): login, token JWT, guards, estrategias, decoradores.
-> - `users` = **mi cuenta** (self-service): `GET /users/me`, `PATCH /users/me/password`.
->   - `PATCH /users/me` (editar nombre) **NO existe**: el nombre lo establece el super admin al crear la cuenta
->     y lo editará vía `PATCH /users/:id` (futuro). `update-profile.dto.ts` se mantiene para ese uso.
+> - `users` = **mi cuenta** (self-service: `GET /users/me`, `PATCH /users/me/password`) y capa de servicio para gestión de prestamistas.
+>   - `PATCH /users/me` (editar nombre) **NO existe**: el nombre lo gestiona el super admin vía `PATCH /api/superadmin/users/:userId`.
+> - `superadmin` = **panel web del dueño** (`/api/superadmin/*` con `@Roles('superadmin')`): gestiona prestamistas (`admin`), observa carteras/estadísticas en solo lectura y consolida métricas globales.
 > - `business-config` = **dominio propio** (config 1:1 con User): `GET/PATCH /business-config`.
 > - No mezclar dominios en `auth`: si una operación es "sobre mi usuario/cuenta" va a `users`; si es la config del negocio, va a `business-config`.
 
@@ -327,6 +359,8 @@ El service **no conoce Request ni Response** de HTTP. Solo recibe parámetros ti
   ],
   exports: [
     CreateLoanUseCase,
+    ListLoansUseCase,
+    GetLoanDetailUseCase,
     RegisterPaymentUseCase,
     VoidPaymentUseCase,
     GetPaymentDashboardUseCase,
@@ -375,7 +409,17 @@ Patrón híbrido: usa un use-case (`GetHomeDashboardUseCase`) en `application/us
 
 ## Módulo `guarantees` — CRUD con Cloudinary
 
-Estándar NestJS con `GuaranteesService`. Acepta `multipart/form-data` via `FileInterceptor` (multer `memoryStorage`). Sube imágenes a Cloudinary optimizadas a WebP (800×800px, quality 80) en la carpeta `{user.name}/garantias/`. Soft delete con protección `IN_USE`.
+Estándar NestJS con `GuaranteesService`. Acepta `multipart/form-data` via `FileInterceptor` (multer `memoryStorage`). Sube imágenes a Cloudinary optimizadas a WebP (800×800px, quality 80) en la carpeta `{user.name}/garantias/`. Soft delete con protección `IN_USE`. Expone además `findAllByUser(userId, clientId?)` para vistas consolidadas del super admin.
+
+---
+
+## Módulo `superadmin` — Panel web de administración
+
+Namespace aislado (`/api/superadmin/*`) protegido por `@Roles('superadmin')`. Reutiliza servicios y use-cases existentes (`UsersService`, `ClientsService`, `ListLoansUseCase`, `GetLoanDetailUseCase`, `GuaranteesService`, `GetHomeDashboardUseCase`, `StatsService`) pasando el `:userId` del path en lugar de `user.sub` del JWT.
+
+- `SuperAdminUsersController`: CRUD de prestamistas (`role = 'admin'`) + reset de contraseña.
+- `SuperAdminViewsController` y `SuperAdminStatsController`: estrictamente solo lectura (`@Get`); validan previamente que `:userId` corresponda a un `admin` existente (`404` en caso contrario).
+- `SuperAdminOverviewController` + `SuperAdminService`: KPIs globales agregando `GetHomeDashboardUseCase` y `StatsService` en lotes acotados (`OVERVIEW_BATCH_SIZE = 10`) sin duplicar fórmulas financieras, más búsquedas globales paginadas (`limit <= 100`).
 
 ---
 

@@ -3,7 +3,7 @@
 Documento vivo de referencia que detalla qué hace funcionalmente y cómo se implementó técnicamente cada fase del módulo **Super Admin**, construido bajo el prefijo aislado `/api/superadmin/*` sin modificar ni romper ningún endpoint existente de la app móvil (`prestamosya-mobile`).
 
 > **Rama de desarrollo:** `feat/SuperAdmin`  
-> **Última actualización:** `2026-12-13` (Fases 1 a 5 implementadas)
+> **Última actualización:** `2026-12-13` (Fases 1 a 6 completadas)
 
 ---
 
@@ -27,7 +27,7 @@ Documento vivo de referencia que detalla qué hace funcionalmente y cómo se imp
 | **Fase 3** | Visibilidad de Carteras Ajenas (Solo Lectura) | ✅ Implementada | Consulta de clientes, préstamos, cuotas activas y garantías de cualquier prestamista. |
 | **Fase 4** | Estadísticas y Dashboard por Prestamista | ✅ Implementada | Consulta del Home Dashboard, reporte mensual, historial para gráficas y descarga de PDF mensual por `:userId`. |
 | **Fase 5** | Vista Global Consolidada | ✅ Implementada | KPIs consolidados de plataforma y búsqueda/listado paginado global de clientes y préstamos con su prestamista dueño. |
-| **Fase 6** | Pulido Final | ⏳ Pendiente | Documentación final en `.agents/` (`API.md`, `ARCHITECTURE.md`) y tests globales restantes. |
+| **Fase 6** | Pulido Final | ✅ Implementada | Documentación actualizada en `.agents/` (`API.md`, `ARCHITECTURE.md`, `DATABASE.md`), tests completos y verificación DI + OpenAPI. |
 
 ---
 
@@ -235,7 +235,37 @@ Todos `@Get` bajo `/api/superadmin` con `@Roles('superadmin')`:
 
 ---
 
-## Próximas Fases (Pendientes)
+## Fase 6 — Pulido Final, Documentación y Verificación Integral
 
-- **Fase 6 — Pulido Final:** actualizar `.agents/API.md` y `.agents/ARCHITECTURE.md` con el inventario completo de endpoints y la estructura final del módulo `superadmin/`.
+### ¿Qué hace en términos de funcionalidad?
+
+Cierra el desarrollo del rol **Super Admin** dejando alineados el código, la suite de pruebas, el contrato OpenAPI/Postman y la documentación viva del proyecto en `.agents/` para el equipo y futuros agentes:
+
+- **Cobertura completa de tests en los 4 controladores de `superadmin`:** se completaron las pruebas unitarias faltantes en `SuperAdminUsersController` para que los 4 controladores, el servicio global, `UsersService`, `GuaranteesService`, `RolesGuard` y `JwtStrategy` cuenten con cobertura unitaria.
+- **Documentación técnica sincronizada:** inventario completo de los **18 endpoints** bajo `/api/superadmin/*` en `.agents/API.md`, estructura del módulo, guardias globales y exportaciones en `.agents/ARCHITECTURE.md`, y enum `Role` + migración `20261112000000_add_superadmin_role` en `.agents/DATABASE.md`.
+- **Verificación real de arranque DI y Swagger:** comprobado sobre el build compilado que `AppModule` resuelve todas las dependencias sin errores y que OpenAPI expone las 16 rutas / 18 operaciones de `superadmin` heredando la seguridad Bearer global (sin `security` por ruta, compatible con Postman).
+
+### Implementación técnica
+
+- **Tests agregados:**
+  - `src/modules/superadmin/controllers/superadmin-users.controller.spec.ts`: 5 tests unitarios cubriendo `findAll`, `create`, `findOne`, `update` y `resetPassword`.
+- **Documentación `.agents/` actualizada:**
+  - `.agents/API.md`: actualizada la nota de `Users` y agregada la sección `## Super Admin (solo rol superadmin)` con los 18 endpoints, parámetros, paginación (`limit <= 100`) y reglas de solo lectura.
+  - `.agents/ARCHITECTURE.md`: actualizada la estructura de carpetas (`superadmin/`, `common/decorators/`, `common/guards/`, `users/dto/`), el bloque de `APP_GUARD` (`JwtAuthGuard` + `RolesGuard`), los exports de `LoansModule` y las secciones de `guarantees` y `superadmin`.
+  - `.agents/DATABASE.md`: agregado `superadmin` en `enum Role` y la migración `20261112000000_add_superadmin_role` en la tabla de migraciones y baseline P3005.
+- **Verificación integral final:**
+  - ESLint (`--max-warnings=0`): **0 errores, 0 warnings**.
+  - `tsc --noEmit` y `nest build`: **0 errores**.
+  - `jest`: **27 suites / 253 tests pasando**.
+  - Chequeo de DI + Swagger (`SwaggerModule.createDocument`): **16 rutas / 18 operaciones `/api/superadmin/*`**, `per-route security: false`.
+
+---
+
+## Deuda Técnica Documentada (Post-MVP)
+
+- **DT-01:** `POST /api/admin/recalculate-overdue` y `POST /api/notifications/trigger-daily-summary` siguen accesibles para `admin` por compatibilidad (pendiente evaluar restricción a `superadmin`).
+- **DT-02:** `ListLoansUseCase` filtra por `createdBy` mientras `GetLoanDetailUseCase` filtra por `client.userId` (equivalente hoy; relevante cuando exista rol cobrador).
+- **DT-03:** `reset-password` no invalida tokens JWT ya emitidos (solo `isActive = false` expulsa de inmediato vía `JwtStrategy.validate()`).
+- **DT-04:** Rol `collector` presente en BD pero sin relación `ownerId` con su tenant ni exposición en el panel.
+- **DT-05:** Bitácora/auditoría de acciones del super admin descartada para v1.
 

@@ -45,7 +45,7 @@ datasource db {
 
 // ─── ENUMS ───────────────────────────────────────────
 
-enum Role { admin, collector }
+enum Role { admin, collector, superadmin }
 enum Currency { BOB, USD }
 enum PeriodType { daily, weekly, fortnightly, monthly, custom }
 enum LoanMode { automatic, manual }
@@ -321,6 +321,7 @@ model LoanRefinance {
 | `20260911032000_backfill_historical_payment_installments`            | Recalcula desgloses históricos en pagos donde interest_paid y capital_paid quedaron en 0                                                                                                              |
 | `20260911033000_fix_backfill_payment_installments`                   | Corrige sobre-asignación de capital en pagos históricos donde la suma de links excedía el monto del pago                                                                                              |
 | `20260914144933_add_cascade_delete_loan_relations`                   | Agrega `ON DELETE CASCADE` a las 6 FKs que referencian `loans`: installments, payments, payment_installments (×2), loan_guarantees, loan_refinances                                                   |
+| `20261112000000_add_superadmin_role`                                 | Agrega el valor `superadmin` al enum `Role` en PostgreSQL                                                                                                                                             |
 
 ---
 
@@ -390,6 +391,7 @@ pnpm exec prisma migrate resolve --applied 20260914144933_add_cascade_delete_loa
 pnpm exec prisma migrate resolve --applied 20260920233216_add_notifications
 pnpm exec prisma migrate resolve --applied 20261007192232_add_completed_at_to_loan
 pnpm exec prisma migrate resolve --applied 20261103010000_add_client_photo_url
+pnpm exec prisma migrate resolve --applied 20261112000000_add_superadmin_role
 ```
 
 **Resultado:** Prisma creará la tabla `_prisma_migrations`, registrará las migraciones en el historial sin tocar ninguna fila existente, y desbloqueará inmediatamente el CI/CD de GitHub Actions.
