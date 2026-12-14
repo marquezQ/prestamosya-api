@@ -136,4 +136,3 @@ export class SuperAdminViewsController {
     await this.usersService.findUserById(userId);
   }
 }
-

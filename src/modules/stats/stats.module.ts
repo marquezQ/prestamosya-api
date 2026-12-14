@@ -6,5 +6,6 @@ import { PdfBuilderService } from './pdf-builder.service';
 @Module({
   controllers: [StatsController],
   providers: [StatsService, PdfBuilderService],
+  exports: [StatsService],
 })
 export class StatsModule {}

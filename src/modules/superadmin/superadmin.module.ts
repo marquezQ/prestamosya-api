@@ -3,8 +3,11 @@ import { UsersModule } from '../users/users.module';
 import { ClientsModule } from '../clients/clients.module';
 import { LoansModule } from '../loans/loans.module';
 import { GuaranteesModule } from '../guarantees/guarantees.module';
+import { DashboardModule } from '../dashboard/dashboard.module';
+import { StatsModule } from '../stats/stats.module';
 import { SuperAdminUsersController } from './controllers/superadmin-users.controller';
 import { SuperAdminViewsController } from './controllers/superadmin-views.controller';
+import { SuperAdminStatsController } from './controllers/superadmin-stats.controller';
 
 /**
  * Módulo del panel de super administración.
@@ -16,12 +19,23 @@ import { SuperAdminViewsController } from './controllers/superadmin-views.contro
  * Los controllers e imports se agregan progresivamente en las siguientes fases:
  *   - Fase 2: SuperAdminUsersController  (gestión de prestamistas)            ✅
  *   - Fase 3: SuperAdminViewsController  (ver carteras ajenas — solo lectura) ✅
- *   - Fase 4: SuperAdminStatsController  (stats y dashboard por prestamista)
+ *   - Fase 4: SuperAdminStatsController  (stats y dashboard por prestamista)  ✅
  *   - Fase 5: SuperAdminOverviewController (vista global de plataforma)
  */
 @Module({
-  imports: [UsersModule, ClientsModule, LoansModule, GuaranteesModule],
-  controllers: [SuperAdminUsersController, SuperAdminViewsController],
+  imports: [
+    UsersModule,
+    ClientsModule,
+    LoansModule,
+    GuaranteesModule,
+    DashboardModule,
+    StatsModule,
+  ],
+  controllers: [
+    SuperAdminUsersController,
+    SuperAdminViewsController,
+    SuperAdminStatsController,
+  ],
   providers: [],
 })
 export class SuperAdminModule {}

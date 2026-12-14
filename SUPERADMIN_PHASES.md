@@ -3,7 +3,7 @@
 Documento vivo de referencia que detalla qué hace funcionalmente y cómo se implementó técnicamente cada fase del módulo **Super Admin**, construido bajo el prefijo aislado `/api/superadmin/*` sin modificar ni romper ningún endpoint existente de la app móvil (`prestamosya-mobile`).
 
 > **Rama de desarrollo:** `feat/SuperAdmin`  
-> **Última actualización:** `2026-12-13` (Fases 1, 2 y 3 implementadas)
+> **Última actualización:** `2026-12-13` (Fases 1, 2, 3 y 4 implementadas)
 
 ---
 
@@ -25,7 +25,7 @@ Documento vivo de referencia que detalla qué hace funcionalmente y cómo se imp
 | **Fase 1** | Fundamentos de Autorización y Seguridad de Sesión | ✅ Implementada (commit `b09d847`) | Rol `superadmin`, guard global de roles y expulsión inmediata al desactivar usuarios. |
 | **Fase 2** | Gestión de Usuarios (Prestamistas) | ✅ Implementada | Alta, listado, consulta, edición/inhabilitación y reset de contraseña de prestamistas (`admin`). |
 | **Fase 3** | Visibilidad de Carteras Ajenas (Solo Lectura) | ✅ Implementada | Consulta de clientes, préstamos, cuotas activas y garantías de cualquier prestamista. |
-| **Fase 4** | Estadísticas y Dashboard por Prestamista | ⏳ Pendiente | Reutilización de `DashboardModule` y `StatsModule` (incluyendo PDF mensual) por `:userId`. |
+| **Fase 4** | Estadísticas y Dashboard por Prestamista | ✅ Implementada | Consulta del Home Dashboard, reporte mensual, historial para gráficas y descarga de PDF mensual por `:userId`. |
 | **Fase 5** | Vista Global Consolidada | ⏳ Pendiente | KPIs agregados de plataforma y búsqueda paginada global de clientes y préstamos. |
 | **Fase 6** | Pulido Final | ⏳ Pendiente | Documentación final en `.agents/` (`API.md`, `ARCHITECTURE.md`) y tests globales restantes. |
 
@@ -153,9 +153,48 @@ Todos `@Get` bajo `/api/superadmin/users/:userId` con `@Roles('superadmin')`:
 
 ---
 
+## Fase 4 — Estadísticas y Dashboard por Prestamista
+
+### ¿Qué hace en términos de funcionalidad?
+
+Permite al super admin consultar el estado financiero y operativo completo de cualquier prestamista (`role = 'admin'`) en **modo solo lectura**, utilizando exactamente los mismos cálculos que el prestamista ve en su propia app:
+
+- **Home Dashboard del prestamista:** ver Capital en Calle (separado en `BOB` y `USD`), resumen de préstamos, resumen de clientes y listado priorizado de cuotas vencidas.
+- **Reporte mensual completo:** consultar las 5 secciones del balance financiero de cualquier mes (`period`, `incomeBreakdown`, `performanceSummary`, `riskIndicators`, `monthlyBalance`), tomando el mes actual en `America/La_Paz` cuando no se envían `year` ni `month`.
+- **Historial mensual para gráficas:** obtener la serie cronológica de los últimos N meses (`1` a `24`, por defecto `6`) con interés cobrado, ganancia neta, tasa de cobranza y cantidad de nuevos préstamos.
+- **Descarga de PDF mensual:** generar y descargar el reporte oficial en PDF (`balance-pagos-YYYY-MM.pdf`) correspondiente al prestamista indicado (el encabezado del PDF toma automáticamente el nombre del prestamista consultado).
+- **Validación estricta de objetivo:** todos los endpoints validan primero que `:userId` exista y tenga `role = 'admin'` (devolviendo `404` si no existe o es `superadmin`).
+
+### Endpoints implementados
+
+Todos `@Get` bajo `/api/superadmin/users/:userId` con `@Roles('superadmin')`:
+
+| Método | Ruta | Descripción | Query params |
+|---|---|---|---|
+| `GET` | `/api/superadmin/users/:userId/dashboard` | Home Dashboard del prestamista (`BOB` / `USD`, morosos, resúmenes) | — |
+| `GET` | `/api/superadmin/users/:userId/stats/monthly` | Reporte financiero mensual completo (5 secciones) | `year`, `month` (opcionales) |
+| `GET` | `/api/superadmin/users/:userId/stats/monthly-history` | Historial cronológico de métricas para gráficas | `months` (1–24, default `6`) |
+| `GET` | `/api/superadmin/users/:userId/stats/monthly-pdf` | Descarga binaria del PDF de balance de pagos del mes | `year`, `month` (opcionales) |
+
+### Implementación técnica
+
+- **Wiring de módulos (DI):**
+  - `src/modules/stats/stats.module.ts`: agregado `exports: [StatsService]`.
+  - `src/modules/dashboard/dashboard.module.ts`: ya exportaba `GetHomeDashboardUseCase`.
+  - `src/modules/superadmin/superadmin.module.ts`: importados `DashboardModule` y `StatsModule`, y registrado `SuperAdminStatsController`.
+- **Controlador de estadísticas y Swagger:**
+  - `src/modules/superadmin/controllers/superadmin-stats.controller.ts` (`SuperAdminStatsController`):
+    - Todas las rutas validan primero `:userId` con `ensureTargetAdmin(userId)` (`usersService.findUserById(userId)`) antes de ejecutar consultas o configurar headers HTTP del PDF.
+    - Reutiliza el helper privado `resolveYearMonth(query)` basado en `getTodayLaPaz()` para `stats/monthly` y `stats/monthly-pdf` (evitando duplicación).
+    - Para el PDF configura `Content-Type: application/pdf`, `Content-Disposition: attachment; filename="balance-pagos-YYYY-MM.pdf"`, `Content-Length` y `Access-Control-Expose-Headers: Content-Disposition`.
+  - `src/modules/superadmin/superadmin.docs.ts`: agregados `ApiSuperAdminGetUserDashboardDoc`, `ApiSuperAdminGetUserMonthlyStatsDoc`, `ApiSuperAdminGetUserMonthlyHistoryDoc` y `ApiSuperAdminGetUserMonthlyPdfDoc`.
+- **Tests:**
+  - `src/modules/superadmin/controllers/superadmin-stats.controller.spec.ts`: 6 tests unitarios cubriendo delegación por `userId`, valores por defecto de fecha (`getTodayLaPaz()`) y `months = 6`, headers de respuesta PDF y aislamiento ante `NotFoundException` (sin disparar consultas ni enviar respuesta PDF).
+
+---
+
 ## Próximas Fases (Pendientes)
 
-- **Fase 4 — Estadísticas y Dashboard por Prestamista:** exportar `StatsService` en `StatsModule`, crear `SuperAdminStatsController` para `GET /api/superadmin/users/:userId/dashboard`, `stats/monthly`, `stats/monthly-history` y `stats/monthly-pdf`.
 - **Fase 5 — Vista Global Consolidada:** crear `SuperAdminService` y `SuperAdminOverviewController` para `GET /api/superadmin/overview` (reutilizando `GetHomeDashboardUseCase` por usuario sin duplicar lógica financiera), `GET /api/superadmin/clients` y `GET /api/superadmin/loans` con paginación (`page`, `limit`).
 - **Fase 6 — Pulido Final:** completar tests unitarios de `SuperAdminService` y actualizar `.agents/API.md` y `.agents/ARCHITECTURE.md`.
 
