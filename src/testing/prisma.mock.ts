@@ -7,6 +7,9 @@ import { PrismaService } from '../prisma/prisma.service';
 export interface PrismaServiceMock {
   user: {
     findUnique: jest.Mock;
+    findFirst: jest.Mock;
+    findMany: jest.Mock;
+    create: jest.Mock;
     update: jest.Mock;
   };
   businessConfig: {
@@ -48,6 +51,9 @@ export function createPrismaMock(): PrismaServiceMock {
   const mock: PrismaServiceMock = {
     user: {
       findUnique: jest.fn(),
+      findFirst: jest.fn(),
+      findMany: jest.fn(),
+      create: jest.fn(),
       update: jest.fn(),
     },
     businessConfig: {

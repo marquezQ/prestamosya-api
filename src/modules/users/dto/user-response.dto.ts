@@ -19,7 +19,10 @@ export class UserResponseDto {
   @ApiProperty({ example: 'admin' })
   username: string;
 
-  @ApiProperty({ example: 'admin', enum: ['admin', 'collector'] })
+  @ApiProperty({
+    example: 'admin',
+    enum: ['admin', 'collector', 'superadmin'],
+  })
   role: string;
 
   @ApiProperty({ example: true })
