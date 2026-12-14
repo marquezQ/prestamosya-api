@@ -37,3 +37,15 @@ export class GuaranteeResponseDto {
   @ApiProperty()
   updatedAt: Date;
 }
+
+/**
+ * Respuesta extendida para el panel super admin: incluye el nombre del cliente
+ * propietario para poder agrupar/etiquetar garantías a nivel de prestamista.
+ */
+export class UserGuaranteeResponseDto extends GuaranteeResponseDto {
+  @ApiProperty({
+    description: 'Nombre completo del cliente dueño de la garantía',
+    default: 'María Quispe Mamani',
+  })
+  clientName: string;
+}

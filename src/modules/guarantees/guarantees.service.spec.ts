@@ -100,4 +100,77 @@ describe('GuaranteesService', () => {
       expect(res.message).toBe('Guarantee deleted successfully');
     });
   });
+
+  describe('findAllByUser', () => {
+    it('returns all active guarantees of the user with clientName and imageUrl', async () => {
+      const now = new Date('2026-01-01T00:00:00.000Z');
+      prismaMock.guarantee.findMany.mockResolvedValue([
+        {
+          id: 'g1',
+          clientId: 'c1',
+          type: 'VEHICLE',
+          description: 'Moto Honda',
+          estimatedValue: '1500',
+          status: 'AVAILABLE',
+          createdAt: now,
+          updatedAt: now,
+          photos: [{ fileUrl: 'https://cloudinary.com/moto.webp' }],
+          client: { fullName: 'María Quispe' },
+        },
+      ]);
+
+      const res = await service.findAllByUser('u1');
+
+      expect(prismaMock.guarantee.findMany).toHaveBeenCalledWith({
+        where: {
+          deletedAt: null,
+          client: { userId: 'u1', deletedAt: null },
+        },
+        include: {
+          photos: true,
+          client: { select: { fullName: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+      });
+      expect(res).toEqual([
+        {
+          id: 'g1',
+          clientId: 'c1',
+          clientName: 'María Quispe',
+          type: 'VEHICLE',
+          description: 'Moto Honda',
+          estimatedValue: 1500,
+          status: 'AVAILABLE',
+          imageUrl: 'https://cloudinary.com/moto.webp',
+          createdAt: now,
+          updatedAt: now,
+        },
+      ]);
+    });
+
+    it('applies clientId filter when provided and ignores blank clientId', async () => {
+      prismaMock.guarantee.findMany.mockResolvedValue([]);
+
+      await service.findAllByUser('u1', ' c1 ');
+      expect(prismaMock.guarantee.findMany).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          where: {
+            deletedAt: null,
+            clientId: 'c1',
+            client: { userId: 'u1', deletedAt: null },
+          },
+        }),
+      );
+
+      await service.findAllByUser('u1', '   ');
+      expect(prismaMock.guarantee.findMany).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          where: {
+            deletedAt: null,
+            client: { userId: 'u1', deletedAt: null },
+          },
+        }),
+      );
+    });
+  });
 });

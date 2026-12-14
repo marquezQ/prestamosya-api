@@ -1,0 +1,161 @@
+# Super Admin — Registro de Implementación por Fases (`prestamosya-api`)
+
+Documento vivo de referencia que detalla qué hace funcionalmente y cómo se implementó técnicamente cada fase del módulo **Super Admin**, construido bajo el prefijo aislado `/api/superadmin/*` sin modificar ni romper ningún endpoint existente de la app móvil (`prestamosya-mobile`).
+
+> **Rama de desarrollo:** `feat/SuperAdmin`  
+> **Última actualización:** `2026-12-13` (Fases 1, 2 y 3 implementadas)
+
+---
+
+## Principios y Reglas de Diseño
+
+1. **Zero breaking changes:** los endpoints actuales de los prestamistas (`admin`) permanecen intactos.
+2. **Namespace aislado:** todas las rutas exclusivas del dueño de la plataforma viven bajo `/api/superadmin/*` y están protegidas con `@Roles('superadmin')`.
+3. **Solo lectura sobre carteras ajenas:** el super admin puede inspeccionar clientes, préstamos, cuotas y garantías de cualquier prestamista, pero **no puede** crear, editar, eliminar, cobrar ni anular operaciones sobre esas carteras.
+4. **Sin cartera propia:** el rol `superadmin` es exclusivamente administrativo y de supervisión (si el dueño quiere prestar dinero, usa una cuenta `admin` separada).
+5. **Roles activos en v1:** `admin` y `superadmin`. El valor `collector` permanece en el enum de BD sin exponerse en el panel hasta modelar su relación con el tenant.
+6. **Swagger separado:** la documentación OpenAPI de los endpoints vive centralizada en `src/modules/superadmin/superadmin.docs.ts`, sin `@ApiBearerAuth()` a nivel de ruta para preservar la herencia del token Bearer en Postman.
+
+---
+
+## Resumen de Progreso
+
+| Fase | Nombre | Estado | Resumen funcional |
+|---|---|---|---|
+| **Fase 1** | Fundamentos de Autorización y Seguridad de Sesión | ✅ Implementada (commit `b09d847`) | Rol `superadmin`, guard global de roles y expulsión inmediata al desactivar usuarios. |
+| **Fase 2** | Gestión de Usuarios (Prestamistas) | ✅ Implementada | Alta, listado, consulta, edición/inhabilitación y reset de contraseña de prestamistas (`admin`). |
+| **Fase 3** | Visibilidad de Carteras Ajenas (Solo Lectura) | ✅ Implementada | Consulta de clientes, préstamos, cuotas activas y garantías de cualquier prestamista. |
+| **Fase 4** | Estadísticas y Dashboard por Prestamista | ⏳ Pendiente | Reutilización de `DashboardModule` y `StatsModule` (incluyendo PDF mensual) por `:userId`. |
+| **Fase 5** | Vista Global Consolidada | ⏳ Pendiente | KPIs agregados de plataforma y búsqueda paginada global de clientes y préstamos. |
+| **Fase 6** | Pulido Final | ⏳ Pendiente | Documentación final en `.agents/` (`API.md`, `ARCHITECTURE.md`) y tests globales restantes. |
+
+---
+
+## Fase 1 — Fundamentos de Autorización y Seguridad de Sesión
+
+### ¿Qué hace en términos de funcionalidad?
+
+- Incorpora el rol `superadmin` en la base de datos y en la capa de autenticación/autorización.
+- Protege las rutas marcadas con `@Roles(...)` para que ningún usuario `admin` (o `collector`) pueda invocar endpoints del panel web (`403 Forbidden`).
+- **Expulsión inmediata en tokens activos:** valida en cada petición HTTP si el usuario sigue activo (`isActive = true`) en la base de datos y obtiene su `role` actualizado. Si el super admin inhabilita a un prestamista (`isActive = false`), su token JWT deja de funcionar en el siguiente request (`401 Unauthorized`) sin esperar a que expire.
+- Mantiene intactas todas las rutas existentes que no declaran `@Roles(...)`.
+
+### Implementación técnica
+
+- **Base de datos y Prisma:**
+  - `prisma/schema.prisma`: agregado `superadmin` al `enum Role`.
+  - `prisma/migrations/20261112000000_add_superadmin_role/migration.sql`: `ALTER TYPE "Role" ADD VALUE 'superadmin';`.
+- **Autorización por roles:**
+  - `src/common/decorators/roles.decorator.ts`: decorator `@Roles(...roles)` con metadata `ROLES_KEY = 'roles'`.
+  - `src/common/guards/roles.guard.ts`: `RolesGuard` lee la metadata en handler/clase; si no existe `@Roles()` permite el paso, si existe exige que `request.user` exista y que `user.role` esté incluido (sino lanza `ForbiddenException`).
+  - `src/common/guards/roles.guard.spec.ts`: 5 unit tests cubriendo rutas sin `@Roles()`, `superadmin` permitido, `admin`/`collector` bloqueados y `request.user` ausente.
+- **Validación de sesión contra BD:**
+  - `src/modules/auth/strategies/jwt.strategy.ts`: `validate()` es `async`, consulta `prisma.user.findUnique({ where: { id: payload.sub }, select: { id: true, isActive: true, role: true } })`, rechaza con `UnauthorizedException` si no existe o `!user.isActive`, y sobreescribe `role` con el valor fresco de BD.
+  - `src/modules/auth/auth.module.ts`: importado `PrismaModule` para la inyección en `JwtStrategy`.
+  - `src/modules/auth/interfaces/jwt-payload.interface.ts`: actualizada documentación del campo `role`.
+  - `src/modules/auth/strategies/jwt.strategy.spec.ts`: tests actualizados con mock de `PrismaService` cubriendo usuario activo, cambio de rol en BD, usuario inexistente y usuario desactivado.
+- **Wiring global:**
+  - `src/modules/superadmin/superadmin.module.ts`: creación del módulo base `SuperAdminModule`.
+  - `src/app.module.ts`: registrado `RolesGuard` como segundo `APP_GUARD` (después de `JwtAuthGuard`) e importado `SuperAdminModule`.
+
+> **Nota operativa de despliegue:** para promover un usuario existente a super admin en la BD se debe ejecutar SQL controlado (`UPDATE users SET role = 'superadmin' WHERE username = '...';`), evitando correr `prisma/seed.ts` en producción porque el seed sobreescribe hashes de contraseñas.
+
+---
+
+## Fase 2 — Gestión de Usuarios (Prestamistas)
+
+### ¿Qué hace en términos de funcionalidad?
+
+Permite al super admin administrar el ciclo de vida de las cuentas de los prestamistas (`role = 'admin'`):
+
+- **Listar prestamistas:** ver todos los usuarios con rol `admin` (excluye automáticamente cuentas `superadmin` y nunca expone `passwordHash`).
+- **Crear prestamista:** dar de alta una cuenta nueva con nombre, username y contraseña inicial (siempre se crea con `role = 'admin'`; rechaza usernames duplicados con `409 Conflict`).
+- **Consultar perfil de un prestamista:** obtener los datos de un `admin` específico (`404 Not Found` si no existe o si pertenece a un `superadmin`).
+- **Editar / habilitar o inhabilitar prestamista:** actualización parcial de `name` y/o `isActive`. Al pasar `isActive: false`, el usuario queda bloqueado para nuevos logins y expulsado inmediatamente de sesiones activas gracias a la Fase 1.
+- **Resetear contraseña:** asignar una nueva contraseña a un prestamista sin necesitar su contraseña actual.
+
+### Endpoints implementados
+
+Todos protegidos con `@Roles('superadmin')` bajo `/api/superadmin/users`:
+
+| Método | Ruta | Descripción | Respuesta |
+|---|---|---|---|
+| `GET` | `/api/superadmin/users` | Lista todos los usuarios con `role='admin'` | `{ data: UserResponseDto[] }` |
+| `POST` | `/api/superadmin/users` | Crea un nuevo prestamista (`role='admin'`) | `201` `{ data: UserResponseDto, message }` |
+| `GET` | `/api/superadmin/users/:userId` | Obtiene el perfil de un prestamista | `200` `{ data: UserResponseDto }` |
+| `PATCH` | `/api/superadmin/users/:userId` | Actualiza `name` y/o `isActive` (parcial) | `200` `{ data: UserResponseDto, message }` |
+| `POST` | `/api/superadmin/users/:userId/reset-password` | Fuerza una nueva contraseña (`minLength: 6`) | `200` `{ message }` |
+
+### Implementación técnica
+
+- **DTOs nuevos en `src/modules/users/dto/`** (separados de los DTOs self-service):
+  - `create-user.dto.ts` (`CreateUserDto`): `name` (trim + `@IsNotEmpty` + max 100), `username` (trim + `@IsNotEmpty` + max 50), `password` (`@MinLength(6)`). Usa `default` en `@ApiProperty` para Postman. No acepta `role`.
+  - `admin-update-user.dto.ts` (`AdminUpdateUserDto`): `name?` (trim + `@IsNotEmpty` + max 100), `isActive?` (`@IsBoolean`). No permite editar `username`, `role` ni `password`.
+  - `reset-password.dto.ts` (`ResetPasswordDto`): `newPassword` (`@MinLength(6)`).
+  - `user-response.dto.ts` (`UserResponseDto`): actualizado el enum Swagger a `['admin', 'collector', 'superadmin']`.
+- **Lógica de negocio en `UsersService` (`src/modules/users/users.service.ts`):**
+  - `findAllUsers()`, `findUserById(userId)`, `createUser(dto)`, `adminUpdateUser(targetUserId, dto)`, `resetUserPassword(targetUserId, dto)`.
+  - Uso de `userSelect` explícito para nunca devolver `passwordHash`.
+  - Manejo de error Prisma `P2002` → `ConflictException` (`409`) en `createUser`.
+  - `adminUpdateUser` evita un `UPDATE` innecesario si no se envía ni `name` ni `isActive`.
+  - Hashing con `bcrypt` (12 rounds).
+  - `src/modules/users/users.module.ts`: agregado `exports: [UsersService]`.
+- **Controlador y documentación:**
+  - `src/modules/superadmin/controllers/superadmin-users.controller.ts` (`SuperAdminUsersController`).
+  - `src/modules/superadmin/superadmin.docs.ts`: decoradores `ApiSuperAdminFindAllUsersDoc`, `ApiSuperAdminCreateUserDoc`, `ApiSuperAdminFindOneUserDoc`, `ApiSuperAdminUpdateUserDoc`, `ApiSuperAdminResetPasswordDoc`.
+  - `src/modules/superadmin/superadmin.module.ts`: importado `UsersModule` y registrado `SuperAdminUsersController`.
+- **Tests:**
+  - `src/testing/prisma.mock.ts`: agregados `findFirst`, `findMany` y `create` al mock de `user`.
+  - `src/modules/users/users.service.spec.ts`: tests unitarios para los 5 métodos administrativos (incluyendo exclusión de `superadmin`, `P2002` → `409`, PATCH parcial/vacío, no fuga de `passwordHash` y `404`).
+
+---
+
+## Fase 3 — Visibilidad de Carteras Ajenas (Solo Lectura)
+
+### ¿Qué hace en términos de funcionalidad?
+
+Permite al super admin entrar a revisar la cartera completa de cualquier prestamista (`admin`) en **modo estrictamente solo lectura**:
+
+- **Clientes del prestamista:** listar todos sus clientes activos (con conteo de préstamos activos y foto) y abrir el perfil completo de cualquier cliente (datos personales, préstamos activos, préstamos históricos y garantías).
+- **Préstamos del prestamista:** listar préstamos con los mismos filtros operativos de la app (`?filter=active|up_to_date|overdue|completed` y `?search=` por nombre o CI), consultar el detalle completo de un préstamo (cabecera, cuotas, garantías vinculadas y pagos) y consultar únicamente su cronograma de cuotas activas (`archived = false`).
+- **Garantías del prestamista:** ver en una sola vista todas las garantías activas de todos los clientes del prestamista (incluyendo `clientName` para agrupar en el panel y filtro opcional `?clientId=`).
+- **Aislamiento de escritura:** no existe ningún endpoint `POST`, `PATCH`, `PUT` ni `DELETE` en este controlador. Todo path `:userId` valida primero que corresponda a un prestamista (`role = 'admin'`), devolviendo `404` si el ID no existe o es `superadmin`.
+
+### Endpoints implementados
+
+Todos `@Get` bajo `/api/superadmin/users/:userId` con `@Roles('superadmin')`:
+
+| Método | Ruta | Descripción | Query params |
+|---|---|---|---|
+| `GET` | `/api/superadmin/users/:userId/clients` | Lista clientes activos del prestamista | — |
+| `GET` | `/api/superadmin/users/:userId/clients/:clientId` | Perfil completo de un cliente del prestamista | — |
+| `GET` | `/api/superadmin/users/:userId/loans` | Lista préstamos del prestamista | `filter`, `search` |
+| `GET` | `/api/superadmin/users/:userId/loans/:loanId` | Detalle completo de un préstamo | — |
+| `GET` | `/api/superadmin/users/:userId/loans/:loanId/installments` | Cuotas activas del préstamo | — |
+| `GET` | `/api/superadmin/users/:userId/guarantees` | Todas las garantías del prestamista (con `clientName`) | `clientId` (opcional) |
+
+### Implementación técnica
+
+- **Wiring de módulos (DI):**
+  - `src/modules/clients/clients.module.ts`: agregado `exports: [ClientsService]`.
+  - `src/modules/loans/loans.module.ts`: agregados `ListLoansUseCase` y `GetLoanDetailUseCase` a `exports`.
+  - `src/modules/guarantees/guarantees.module.ts`: ya exportaba `GuaranteesService`.
+  - `src/modules/superadmin/superadmin.module.ts`: importados `ClientsModule`, `LoansModule` y `GuaranteesModule`, y registrado `SuperAdminViewsController`.
+- **Extensión en Garantías (OCP / DRY):**
+  - `src/modules/guarantees/dto/guarantee-response.dto.ts`: agregado `UserGuaranteeResponseDto extends GuaranteeResponseDto` con `clientName: string`.
+  - `src/modules/guarantees/guarantees.service.ts`: agregado `findAllByUser(userId, clientId?)` reutilizando `formatGuarantee()`, filtrando `deletedAt: null` en garantía y cliente, ignorando `clientId` vacío/en blanco e incluyendo `client.fullName` como `clientName`.
+- **Controlador de solo lectura y Swagger:**
+  - `src/modules/superadmin/controllers/superadmin-views.controller.ts` (`SuperAdminViewsController`): todas las rutas pasan por `ensureTargetAdmin(userId)` (`usersService.findUserById(userId)`) antes de delegar en `ClientsService`, `ListLoansUseCase`, `GetLoanDetailUseCase` y `GuaranteesService` pasando el `:userId` del path.
+  - `src/modules/superadmin/superadmin.docs.ts`: agregados los 6 decoradores Swagger (`ApiSuperAdminFindUserClientsDoc`, `ApiSuperAdminFindUserClientDetailDoc`, `ApiSuperAdminFindUserLoansDoc`, `ApiSuperAdminFindUserLoanDetailDoc`, `ApiSuperAdminFindUserLoanInstallmentsDoc`, `ApiSuperAdminFindUserGuaranteesDoc`).
+- **Tests:**
+  - `src/modules/guarantees/guarantees.service.spec.ts`: 2 tests nuevos para `findAllByUser` (mapeo de `clientName`/`imageUrl` y filtro opcional `clientId`).
+  - `src/modules/superadmin/controllers/superadmin-views.controller.spec.ts`: 7 tests unitarios verificando validación previa de `:userId`, propagación de `NotFoundException` y delegación correcta de los 6 endpoints.
+
+---
+
+## Próximas Fases (Pendientes)
+
+- **Fase 4 — Estadísticas y Dashboard por Prestamista:** exportar `StatsService` en `StatsModule`, crear `SuperAdminStatsController` para `GET /api/superadmin/users/:userId/dashboard`, `stats/monthly`, `stats/monthly-history` y `stats/monthly-pdf`.
+- **Fase 5 — Vista Global Consolidada:** crear `SuperAdminService` y `SuperAdminOverviewController` para `GET /api/superadmin/overview` (reutilizando `GetHomeDashboardUseCase` por usuario sin duplicar lógica financiera), `GET /api/superadmin/clients` y `GET /api/superadmin/loans` con paginación (`page`, `limit`).
+- **Fase 6 — Pulido Final:** completar tests unitarios de `SuperAdminService` y actualizar `.agents/API.md` y `.agents/ARCHITECTURE.md`.
+

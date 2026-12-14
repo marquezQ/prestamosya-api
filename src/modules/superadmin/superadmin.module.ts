@@ -1,6 +1,10 @@
 import { Module } from '@nestjs/common';
 import { UsersModule } from '../users/users.module';
+import { ClientsModule } from '../clients/clients.module';
+import { LoansModule } from '../loans/loans.module';
+import { GuaranteesModule } from '../guarantees/guarantees.module';
 import { SuperAdminUsersController } from './controllers/superadmin-users.controller';
+import { SuperAdminViewsController } from './controllers/superadmin-views.controller';
 
 /**
  * Módulo del panel de super administración.
@@ -10,14 +14,14 @@ import { SuperAdminUsersController } from './controllers/superadmin-users.contro
  * de la plataforma puede acceder.
  *
  * Los controllers e imports se agregan progresivamente en las siguientes fases:
- *   - Fase 2: SuperAdminUsersController  (gestión de prestamistas)        ✅
- *   - Fase 3: SuperAdminViewsController  (ver carteras ajenas — solo lectura)
+ *   - Fase 2: SuperAdminUsersController  (gestión de prestamistas)            ✅
+ *   - Fase 3: SuperAdminViewsController  (ver carteras ajenas — solo lectura) ✅
  *   - Fase 4: SuperAdminStatsController  (stats y dashboard por prestamista)
  *   - Fase 5: SuperAdminOverviewController (vista global de plataforma)
  */
 @Module({
-  imports: [UsersModule],
-  controllers: [SuperAdminUsersController],
+  imports: [UsersModule, ClientsModule, LoansModule, GuaranteesModule],
+  controllers: [SuperAdminUsersController, SuperAdminViewsController],
   providers: [],
 })
 export class SuperAdminModule {}

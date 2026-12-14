@@ -65,6 +65,8 @@ import { LoansController } from './infrastructure/loans.controller';
   ],
   exports: [
     CreateLoanUseCase,
+    ListLoansUseCase,
+    GetLoanDetailUseCase,
     RegisterPaymentUseCase,
     VoidPaymentUseCase,
     GetPaymentDashboardUseCase,

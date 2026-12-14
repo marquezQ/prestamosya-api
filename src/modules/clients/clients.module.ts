@@ -7,5 +7,6 @@ import { ClientsService } from './clients.service';
   imports: [CloudinaryModule],
   controllers: [ClientsController],
   providers: [ClientsService],
+  exports: [ClientsService],
 })
 export class ClientsModule {}

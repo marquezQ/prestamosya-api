@@ -83,6 +83,33 @@ export class GuaranteesService {
     return guarantees.map((g) => this.formatGuarantee(g));
   }
 
+  /**
+   * Lista todas las garantías activas (no eliminadas) de los clientes activos
+   * pertenecientes a un prestamista (`userId`). Permite filtrar opcionalmente
+   * por `clientId` e incluye `clientName` para vistas consolidadas por usuario.
+   */
+  async findAllByUser(userId: string, clientId?: string) {
+    const normalizedClientId = clientId?.trim();
+
+    const guarantees = await this.prisma.guarantee.findMany({
+      where: {
+        deletedAt: null,
+        ...(normalizedClientId ? { clientId: normalizedClientId } : {}),
+        client: { userId, deletedAt: null },
+      },
+      include: {
+        photos: true,
+        client: { select: { fullName: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    return guarantees.map((g) => ({
+      ...this.formatGuarantee(g),
+      clientName: g.client.fullName,
+    }));
+  }
+
   async findOne(userId: string, id: string) {
     const guarantee = await this.prisma.guarantee.findFirst({
       where: {
