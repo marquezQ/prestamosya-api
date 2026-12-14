@@ -12,6 +12,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
+import { Roles } from '../../common/decorators/roles.decorator';
 import { NotificationsService } from './notifications.service';
 import { ListNotificationsQuery } from './dto/list-notifications.query.dto';
 import { RegisterDeviceTokenDto } from './dto/register-device-token.dto';
@@ -29,6 +30,7 @@ import {
 
 @ApiTags('notifications')
 @Controller('notifications')
+@Roles('admin')
 export class NotificationsController {
   constructor(private readonly notificationsService: NotificationsService) {}
 

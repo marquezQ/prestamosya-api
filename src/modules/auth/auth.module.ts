@@ -35,7 +35,7 @@ import { PrismaModule } from '../../prisma/prisma.module';
   ],
   controllers: [AuthController],
   providers: [AuthService, JwtStrategy, JwtAuthGuard],
-  // Se exportan para que AppModule pueda registrar el guard globalmente
-  exports: [JwtAuthGuard, JwtModule],
+  // Se exportan para que AppModule registre el guard y SuperAdminModule reutilice AuthService
+  exports: [AuthService, JwtAuthGuard, JwtModule],
 })
 export class AuthModule {}

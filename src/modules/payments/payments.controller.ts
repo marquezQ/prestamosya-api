@@ -11,6 +11,7 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
+import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtPayload } from '../auth/interfaces/jwt-payload.interface';
 import { GetPaymentDashboardUseCase } from '../loans/application/use-cases/get-payment-dashboard.use-case';
@@ -31,6 +32,7 @@ import {
 
 @ApiTags('payments')
 @Controller('payments')
+@Roles('admin')
 export class PaymentsController {
   constructor(
     private readonly registerPaymentUseCase: RegisterPaymentUseCase,

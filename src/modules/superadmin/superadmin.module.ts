@@ -1,10 +1,12 @@
 import { Module } from '@nestjs/common';
+import { AuthModule } from '../auth/auth.module';
 import { UsersModule } from '../users/users.module';
 import { ClientsModule } from '../clients/clients.module';
 import { LoansModule } from '../loans/loans.module';
 import { GuaranteesModule } from '../guarantees/guarantees.module';
 import { DashboardModule } from '../dashboard/dashboard.module';
 import { StatsModule } from '../stats/stats.module';
+import { SuperAdminAuthController } from './controllers/superadmin-auth.controller';
 import { SuperAdminUsersController } from './controllers/superadmin-users.controller';
 import { SuperAdminViewsController } from './controllers/superadmin-views.controller';
 import { SuperAdminStatsController } from './controllers/superadmin-stats.controller';
@@ -26,6 +28,7 @@ import { SuperAdminService } from './superadmin.service';
  */
 @Module({
   imports: [
+    AuthModule,
     UsersModule,
     ClientsModule,
     LoansModule,
@@ -34,6 +37,7 @@ import { SuperAdminService } from './superadmin.service';
     StatsModule,
   ],
   controllers: [
+    SuperAdminAuthController,
     SuperAdminUsersController,
     SuperAdminViewsController,
     SuperAdminStatsController,

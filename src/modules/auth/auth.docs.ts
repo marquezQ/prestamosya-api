@@ -29,6 +29,11 @@ export function ApiLoginDoc() {
       description: 'Credenciales inválidas.',
     }),
     ApiResponse({
+      status: HttpStatus.FORBIDDEN,
+      description:
+        'La cuenta pertenece a un superadmin (acceso exclusivo desde panel web).',
+    }),
+    ApiResponse({
       status: HttpStatus.BAD_REQUEST,
       description: 'Datos de entrada inválidos.',
     }),

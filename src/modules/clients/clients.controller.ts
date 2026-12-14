@@ -16,6 +16,7 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
+import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtPayload } from '../auth/interfaces/jwt-payload.interface';
 import { ClientsService } from './clients.service';
@@ -49,6 +50,7 @@ function buildImagePipe() {
 
 @ApiClientsTag()
 @Controller('clients')
+@Roles('admin')
 export class ClientsController {
   constructor(private readonly clientsService: ClientsService) {}
 

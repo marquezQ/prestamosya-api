@@ -13,12 +13,12 @@ Todas las rutas requieren `Authorization: Bearer <access_token>` excepto las mar
 ## Auth (público / protegido)
 
 ```
-POST   /api/auth/login           → { accessToken, user }              [público]
+POST   /api/auth/login           → { accessToken, user }              [público, rechaza superadmin con 403]
 GET    /api/auth/me              → User payload                       [protegido]
 POST   /api/auth/logout          → { message }                        [protegido]
 ```
 
-> Nota: Refresh tokens (`/api/auth/refresh`) están planeados para versiones futuras y están fuera del alcance actual.
+> Nota: `POST /api/auth/login` es exclusivo para prestamistas en la app móvil (`superadmin` recibe `403`). El panel web utiliza `POST /api/superadmin/auth/login`. Refresh tokens (`/api/auth/refresh`) están planeados para versiones futuras y están fuera del alcance actual.
 
 ---
 
@@ -270,12 +270,19 @@ POST   /api/admin/recalculate-overdue → forzar recálculo manual del cron de m
 
 ## Super Admin (solo rol `superadmin`)
 
-Namespace aislado para el panel web del dueño de la plataforma. Todas las rutas están protegidas por `@Roles('superadmin')` (`RolesGuard` global).
+Namespace aislado para el panel web del dueño de la plataforma. Todas las rutas (excepto el login web `@Public()`) están protegidas por `@Roles('superadmin')` (`RolesGuard` global).
 
 > **Reglas clave:**
+> - **Login separado:** `POST /api/superadmin/auth/login` (`@Public()`) solo emite tokens para `role = 'superadmin'` (`403` para `admin`). A la inversa, los módulos exclusivos de la APK (`business-config`, `clients`, `guarantees`, `loans`, `payments`, `dashboard`, `stats`, `notifications`) exigen `@Roles('admin')`.
 > - El super admin solo gestiona prestamistas con `role = 'admin'` (en v1 no se crean `collector`, ni se consulta/edita a otros `superadmin`).
 > - Al pasar `isActive = false`, `JwtStrategy.validate()` consulta la BD en cada request y expulsa al usuario en su siguiente petición (`401`).
 > - Las rutas sobre carteras ajenas son **estrictamente de solo lectura** (`@Get` únicamente).
+
+### Autenticación del panel web
+
+```
+POST   /api/superadmin/auth/login                   → { accessToken, user } [público, solo role='superadmin']
+```
 
 ### Gestión de prestamistas
 

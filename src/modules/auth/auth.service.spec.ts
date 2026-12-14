@@ -1,5 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { UnauthorizedException } from '@nestjs/common';
+import { ForbiddenException, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
 
@@ -122,6 +122,71 @@ describe('AuthService', () => {
 
       await expect(
         service.login({ username: 'admin', password: 'incorrecta' }),
+      ).rejects.toThrow(UnauthorizedException);
+    });
+
+    it('rechaza con ForbiddenException si un superadmin intenta loguearse en el endpoint móvil', async () => {
+      prismaMock.user.findUnique.mockResolvedValue({
+        ...baseUser,
+        role: 'superadmin',
+      });
+
+      await expect(
+        service.login({ username: 'superadmin', password: 'admin123' }),
+      ).rejects.toThrow(ForbiddenException);
+      expect(jwtSign).not.toHaveBeenCalled();
+    });
+
+    it('lanza UnauthorizedException (no 403) si un superadmin envía contraseña incorrecta', async () => {
+      prismaMock.user.findUnique.mockResolvedValue({
+        ...baseUser,
+        role: 'superadmin',
+      });
+      (bcrypt.compare as jest.Mock).mockResolvedValue(false);
+
+      await expect(
+        service.login({ username: 'superadmin', password: 'incorrecta' }),
+      ).rejects.toThrow(UnauthorizedException);
+    });
+  });
+
+  describe('loginSuperAdmin()', () => {
+    it('emite accessToken cuando el usuario está activo y tiene role=superadmin', async () => {
+      prismaMock.user.findUnique.mockResolvedValue({
+        ...baseUser,
+        id: 'super-1',
+        username: 'owner',
+        role: 'superadmin',
+      });
+
+      const result = await service.loginSuperAdmin({
+        username: 'owner',
+        password: 'password123',
+      });
+
+      expect(result.accessToken).toBe('signed-token');
+      expect(result.user.role).toBe('superadmin');
+      expect(result.user).not.toHaveProperty('passwordHash');
+    });
+
+    it('rechaza con ForbiddenException si un admin intenta loguearse en el login de superadmin', async () => {
+      prismaMock.user.findUnique.mockResolvedValue(baseUser);
+
+      await expect(
+        service.loginSuperAdmin({ username: 'admin', password: 'admin123' }),
+      ).rejects.toThrow(ForbiddenException);
+      expect(jwtSign).not.toHaveBeenCalled();
+    });
+
+    it('rechaza con UnauthorizedException si el superadmin está inactivo', async () => {
+      prismaMock.user.findUnique.mockResolvedValue({
+        ...baseUser,
+        role: 'superadmin',
+        isActive: false,
+      });
+
+      await expect(
+        service.loginSuperAdmin({ username: 'owner', password: 'admin123' }),
       ).rejects.toThrow(UnauthorizedException);
     });
   });

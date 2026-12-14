@@ -189,6 +189,8 @@ src/
       superadmin.service.spec.ts
       superadmin.docs.ts
       controllers/
+        superadmin-auth.controller.ts
+        superadmin-auth.controller.spec.ts
         superadmin-users.controller.ts
         superadmin-users.controller.spec.ts
         superadmin-views.controller.ts
@@ -417,6 +419,7 @@ Estándar NestJS con `GuaranteesService`. Acepta `multipart/form-data` via `File
 
 Namespace aislado (`/api/superadmin/*`) protegido por `@Roles('superadmin')`. Reutiliza servicios y use-cases existentes (`UsersService`, `ClientsService`, `ListLoansUseCase`, `GetLoanDetailUseCase`, `GuaranteesService`, `GetHomeDashboardUseCase`, `StatsService`) pasando el `:userId` del path en lugar de `user.sub` del JWT.
 
+- `SuperAdminAuthController`: login web exclusivo (`POST /api/superadmin/auth/login`, `@Public()`, rechaza `admin` con `403`), mientras `POST /api/auth/login` rechaza `superadmin` con `403` y los módulos operativos de la APK exigen `@Roles('admin')`.
 - `SuperAdminUsersController`: CRUD de prestamistas (`role = 'admin'`) + reset de contraseña.
 - `SuperAdminViewsController` y `SuperAdminStatsController`: estrictamente solo lectura (`@Get`); validan previamente que `:userId` corresponda a un `admin` existente (`404` en caso contrario).
 - `SuperAdminOverviewController` + `SuperAdminService`: KPIs globales agregando `GetHomeDashboardUseCase` y `StatsService` en lotes acotados (`OVERVIEW_BATCH_SIZE = 10`) sin duplicar fórmulas financieras, más búsquedas globales paginadas (`limit <= 100`).

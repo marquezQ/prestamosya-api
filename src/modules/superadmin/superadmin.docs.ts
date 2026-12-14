@@ -21,6 +21,8 @@ import { UserGuaranteeResponseDto } from '../guarantees/dto/guarantee-response.d
 import { HomeDashboardResponseDto } from '../dashboard/dto/home-dashboard-response.dto';
 import { MonthlyStatsResponseDto } from '../stats/dto/monthly-stats-response.dto';
 import { MonthlyHistoryItemDto } from '../stats/dto/monthly-history-response.dto';
+import { LoginDto } from '../auth/dto/login.dto';
+import { AuthResponseDto } from '../auth/dto/auth-response.dto';
 import {
   PaginatedGlobalClientsResponseDto,
   PaginatedGlobalLoansResponseDto,
@@ -42,6 +44,46 @@ function ApiSuperAdminAuthResponses() {
     ApiResponse({
       status: HttpStatus.FORBIDDEN,
       description: 'Acceso restringido a rol superadmin.',
+    }),
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Autenticación exclusiva del panel web super admin
+// ─────────────────────────────────────────────────────────────────────────────
+
+export function ApiSuperAdminLoginDoc() {
+  return applyDecorators(
+    ApiOperation({
+      summary: 'Iniciar sesión en el panel web de super admin',
+      description:
+        'Endpoint público exclusivo para cuentas con role=superadmin. Rechaza cuentas de prestamistas (admin) con 403.',
+    }),
+    ApiBody({
+      type: LoginDto,
+      examples: {
+        superadmin: {
+          summary: 'Credenciales superadmin',
+          value: { username: 'owner', password: 'password123' },
+        },
+      },
+    }),
+    ApiResponse({
+      status: HttpStatus.OK,
+      description: 'Login exitoso de superadmin.',
+      type: AuthResponseDto,
+    }),
+    ApiResponse({
+      status: HttpStatus.UNAUTHORIZED,
+      description: 'Credenciales inválidas o usuario inactivo.',
+    }),
+    ApiResponse({
+      status: HttpStatus.FORBIDDEN,
+      description: 'La cuenta no tiene rol superadmin.',
+    }),
+    ApiResponse({
+      status: HttpStatus.BAD_REQUEST,
+      description: 'Datos de entrada inválidos.',
     }),
   );
 }

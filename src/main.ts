@@ -61,9 +61,16 @@ async function bootstrap() {
   // Seguridad global: todas las rutas requieren Bearer Token por defecto
   document.security = [{ 'access-token': [] }];
 
-  // Excluir el endpoint público de login de la seguridad global
-  if (document.paths['/auth/login']?.post) {
-    document.paths['/auth/login'].post.security = [];
+  // Excluir los endpoints públicos de login de la seguridad global
+  for (const publicLoginPath of [
+    '/api/auth/login',
+    '/auth/login',
+    '/api/superadmin/auth/login',
+    '/superadmin/auth/login',
+  ]) {
+    if (document.paths[publicLoginPath]?.post) {
+      document.paths[publicLoginPath].post.security = [];
+    }
   }
 
   SwaggerModule.setup('api', app, document, {

@@ -98,4 +98,3 @@ describe('SuperAdminUsersController', () => {
     expect(res).toEqual({ message: 'Contraseña reseteada correctamente' });
   });
 });
-

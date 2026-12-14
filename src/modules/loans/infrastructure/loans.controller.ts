@@ -11,6 +11,7 @@ import {
   HttpStatus,
 } from '@nestjs/common';
 import { CurrentUser } from '../../auth/decorators/current-user.decorator';
+import { Roles } from '../../../common/decorators/roles.decorator';
 import { JwtPayload } from '../../auth/interfaces/jwt-payload.interface';
 import { CreateLoanUseCase } from '../application/use-cases/create-loan.use-case';
 import { SimulateLoanUseCase } from '../application/use-cases/simulate-loan.use-case';
@@ -38,6 +39,7 @@ import {
 
 @ApiLoansTag()
 @Controller('loans')
+@Roles('admin')
 export class LoansController {
   constructor(
     private readonly createLoanUseCase: CreateLoanUseCase,

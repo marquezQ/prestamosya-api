@@ -249,8 +249,15 @@ Cierra el desarrollo del rol **Super Admin** dejando alineados el código, la su
 
 - **Tests agregados:**
   - `src/modules/superadmin/controllers/superadmin-users.controller.spec.ts`: 5 tests unitarios cubriendo `findAll`, `create`, `findOne`, `update` y `resetPassword`.
+  - `src/modules/superadmin/controllers/superadmin-auth.controller.spec.ts`: test unitario para `login` del panel web.
+- **Aislamiento móvil/web y alta segura en producción (hardening post-Fase 6):**
+  - `src/modules/auth/auth.service.ts` y `auth.module.ts`: `login()` rechaza cuentas `superadmin` con `403 Forbidden` (tras verificar credenciales) y expone `loginSuperAdmin()` para el panel web.
+  - `src/modules/superadmin/controllers/superadmin-auth.controller.ts`: nuevo endpoint `@Public()` `POST /api/superadmin/auth/login` exclusivo para `role = 'superadmin'` (rechaza `admin` con `403`).
+  - `src/main.ts`: excluye también `/api/superadmin/auth/login` del `document.security` global en OpenAPI/Postman.
+  - `@Roles('admin')` aplicado a nivel de clase en los 8 controladores exclusivos de la APK (`business-config`, `clients`, `guarantees`, `loans`, `payments`, `dashboard`, `stats`, `notifications`) para impedir que un token `superadmin` registre tokens FCM o cree `business_config`.
+  - `scripts/create-superadmin.ts`: script CLI seguro para crear el usuario `superadmin` en producción por SSH (aborta si el `username` ya existe, hashea con bcrypt 12 rounds y nunca toca cuentas `admin`).
 - **Documentación `.agents/` actualizada:**
-  - `.agents/API.md`: actualizada la nota de `Users` y agregada la sección `## Super Admin (solo rol superadmin)` con los 18 endpoints, parámetros, paginación (`limit <= 100`) y reglas de solo lectura.
+  - `.agents/API.md`: actualizada la nota de `Users`/`Auth` y agregada la sección `## Super Admin (solo rol superadmin)` con los **19 endpoints** (incluyendo `POST /api/superadmin/auth/login`), parámetros, paginación (`limit <= 100`) y reglas de solo lectura.
   - `.agents/ARCHITECTURE.md`: actualizada la estructura de carpetas (`superadmin/`, `common/decorators/`, `common/guards/`, `users/dto/`), el bloque de `APP_GUARD` (`JwtAuthGuard` + `RolesGuard`), los exports de `LoansModule` y las secciones de `guarantees` y `superadmin`.
   - `.agents/DATABASE.md`: agregado `superadmin` en `enum Role` y la migración `20261112000000_add_superadmin_role` en la tabla de migraciones y baseline P3005.
 - **Verificación integral final:**

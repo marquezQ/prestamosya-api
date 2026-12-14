@@ -1,6 +1,7 @@
 import { Controller, Get, Query, Res } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Response } from 'express';
+import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtPayload } from '../auth/interfaces/jwt-payload.interface';
 import {
@@ -15,6 +16,7 @@ import { getTodayLaPaz } from '../../common/utils/date.utils';
 
 @ApiTags('stats')
 @Controller('stats')
+@Roles('admin')
 export class StatsController {
   constructor(private readonly statsService: StatsService) {}
 

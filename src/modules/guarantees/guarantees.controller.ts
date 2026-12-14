@@ -16,6 +16,7 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiConsumes, ApiTags } from '@nestjs/swagger';
 import { memoryStorage } from 'multer';
+import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtPayload } from '../auth/interfaces/jwt-payload.interface';
 import { CreateGuaranteeDto } from './dto/create-guarantee.dto';
@@ -70,6 +71,7 @@ function extractBuffer(
 
 @ApiTags('guarantees')
 @Controller('guarantees')
+@Roles('admin')
 export class GuaranteesController {
   constructor(private readonly guaranteesService: GuaranteesService) {}
 
