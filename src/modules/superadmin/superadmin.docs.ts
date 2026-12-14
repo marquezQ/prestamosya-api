@@ -21,6 +21,11 @@ import { UserGuaranteeResponseDto } from '../guarantees/dto/guarantee-response.d
 import { HomeDashboardResponseDto } from '../dashboard/dto/home-dashboard-response.dto';
 import { MonthlyStatsResponseDto } from '../stats/dto/monthly-stats-response.dto';
 import { MonthlyHistoryItemDto } from '../stats/dto/monthly-history-response.dto';
+import {
+  PaginatedGlobalClientsResponseDto,
+  PaginatedGlobalLoansResponseDto,
+  PlatformOverviewResponseDto,
+} from './dto/superadmin-overview-response.dto';
 
 const USER_ID_PARAM = {
   name: 'userId',
@@ -458,146 +463,60 @@ export function ApiSuperAdminGetUserMonthlyPdfDoc() {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Fase 4: Estadísticas y Dashboard por prestamista (solo lectura)
+// Fase 5: Vista global consolidada (toda la plataforma)
 // ─────────────────────────────────────────────────────────────────────────────
 
-export function ApiSuperAdminGetUserDashboardDoc() {
+export function ApiSuperAdminPlatformOverviewDoc() {
   return applyDecorators(
     ApiOperation({
-      summary: 'Ver dashboard principal de un prestamista',
+      summary: 'KPIs globales consolidados de la plataforma',
       description:
-        'Solo lectura. Devuelve Capital en Calle (BOB/USD), resumen de préstamos, resumen de clientes y cuotas vencidas del prestamista indicado.',
+        'Solo lectura. Consolida usuarios (activos/inactivos), clientes, préstamos, capital desplegado (BOB/USD sin mezclar) e ingresos del mes actual agregando las métricas oficiales de los prestamistas activos.',
     }),
-    ApiParam(USER_ID_PARAM),
     ApiResponse({
       status: HttpStatus.OK,
-      description: 'Métricas del Home del prestamista recuperadas exitosamente.',
-      type: HomeDashboardResponseDto,
-    }),
-    ApiResponse({
-      status: HttpStatus.NOT_FOUND,
-      description: 'Prestamista no encontrado.',
+      description: 'KPIs globales recuperados exitosamente.',
+      type: PlatformOverviewResponseDto,
     }),
     ApiSuperAdminAuthResponses(),
   );
 }
 
-export function ApiSuperAdminGetUserMonthlyStatsDoc() {
+export function ApiSuperAdminSearchGlobalClientsDoc() {
   return applyDecorators(
     ApiOperation({
-      summary: 'Ver reporte mensual de un prestamista',
+      summary: 'Buscar clientes en toda la plataforma (paginado)',
       description:
-        'Solo lectura. Devuelve las 5 secciones del reporte financiero mensual del prestamista (ingresos, rendimiento, riesgo, balance neto y morosos). Si se omiten year/month usa el mes actual (America/La_Paz).',
-    }),
-    ApiParam(USER_ID_PARAM),
-    ApiQuery({
-      name: 'year',
-      required: false,
-      type: Number,
-      example: 2026,
-      description: 'Año del período (2020-2100). Default: año actual.',
-    }),
-    ApiQuery({
-      name: 'month',
-      required: false,
-      type: Number,
-      example: 9,
-      description: 'Mes del período (1-12). Default: mes actual.',
+        'Solo lectura. Busca clientes across todos los prestamistas con paginación (page/limit, máx 100), filtro por estado, prestamista y texto (nombre, CI o teléfono). Incluye datos del prestamista propietario.',
     }),
     ApiResponse({
       status: HttpStatus.OK,
-      description: 'Reporte mensual del prestamista generado exitosamente.',
-      type: MonthlyStatsResponseDto,
+      description: 'Listado paginado de clientes.',
+      type: PaginatedGlobalClientsResponseDto,
     }),
     ApiResponse({
       status: HttpStatus.BAD_REQUEST,
-      description: 'Parámetros inválidos (year/month fuera de rango).',
-    }),
-    ApiResponse({
-      status: HttpStatus.NOT_FOUND,
-      description: 'Prestamista no encontrado.',
+      description: 'Parámetros de paginación o filtro inválidos.',
     }),
     ApiSuperAdminAuthResponses(),
   );
 }
 
-export function ApiSuperAdminGetUserMonthlyHistoryDoc() {
+export function ApiSuperAdminListGlobalLoansDoc() {
   return applyDecorators(
     ApiOperation({
-      summary: 'Ver historial mensual de un prestamista (para gráficas)',
+      summary: 'Listar préstamos de toda la plataforma (paginado)',
       description:
-        'Solo lectura. Devuelve los últimos N meses en orden cronológico para graficar interés cobrado, ganancia neta, tasa de cobranza y nuevos préstamos del prestamista.',
-    }),
-    ApiParam(USER_ID_PARAM),
-    ApiQuery({
-      name: 'months',
-      required: false,
-      type: Number,
-      example: 6,
-      description: 'Cantidad de meses a incluir (1-24). Default: 6.',
+        'Solo lectura. Lista préstamos across toda la plataforma con paginación (page/limit, máx 100) y filtros por estado, prestamista, moneda y búsqueda por cliente.',
     }),
     ApiResponse({
       status: HttpStatus.OK,
-      description: 'Historial mensual del prestamista generado exitosamente.',
-      type: MonthlyHistoryItemDto,
-      isArray: true,
+      description: 'Listado paginado de préstamos.',
+      type: PaginatedGlobalLoansResponseDto,
     }),
     ApiResponse({
       status: HttpStatus.BAD_REQUEST,
-      description: 'Parámetro months fuera de rango (1-24).',
-    }),
-    ApiResponse({
-      status: HttpStatus.NOT_FOUND,
-      description: 'Prestamista no encontrado.',
-    }),
-    ApiSuperAdminAuthResponses(),
-  );
-}
-
-export function ApiSuperAdminGetUserMonthlyPdfDoc() {
-  return applyDecorators(
-    ApiOperation({
-      summary: 'Descargar PDF mensual de balance de pagos de un prestamista',
-      description:
-        'Solo lectura. Genera y descarga el PDF oficial de balance de pagos y ganancias del mes correspondiente al prestamista indicado.',
-    }),
-    ApiProduces('application/pdf'),
-    ApiParam(USER_ID_PARAM),
-    ApiQuery({
-      name: 'year',
-      required: false,
-      type: Number,
-      example: 2026,
-      description: 'Año del período. Default: año actual.',
-    }),
-    ApiQuery({
-      name: 'month',
-      required: false,
-      type: Number,
-      example: 9,
-      description: 'Mes del período (1-12). Default: mes actual.',
-    }),
-    ApiResponse({
-      status: HttpStatus.OK,
-      description: 'PDF generado exitosamente.',
-      headers: {
-        'Content-Type': {
-          description: 'application/pdf',
-          schema: { type: 'string' },
-        },
-        'Content-Disposition': {
-          description: 'attachment; filename="balance-pagos-YYYY-MM.pdf"',
-          schema: { type: 'string' },
-        },
-      },
-    }),
-    ApiResponse({
-      status: HttpStatus.BAD_REQUEST,
-      description: 'Parámetros inválidos (year/month fuera de rango).',
-    }),
-    ApiResponse({
-      status: HttpStatus.NOT_FOUND,
-      description: 'Prestamista no encontrado.',
+      description: 'Parámetros de paginación o filtro inválidos.',
     }),
     ApiSuperAdminAuthResponses(),
   );

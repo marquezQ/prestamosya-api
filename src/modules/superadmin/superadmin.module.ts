@@ -8,6 +8,8 @@ import { StatsModule } from '../stats/stats.module';
 import { SuperAdminUsersController } from './controllers/superadmin-users.controller';
 import { SuperAdminViewsController } from './controllers/superadmin-views.controller';
 import { SuperAdminStatsController } from './controllers/superadmin-stats.controller';
+import { SuperAdminOverviewController } from './controllers/superadmin-overview.controller';
+import { SuperAdminService } from './superadmin.service';
 
 /**
  * Módulo del panel de super administración.
@@ -17,10 +19,10 @@ import { SuperAdminStatsController } from './controllers/superadmin-stats.contro
  * de la plataforma puede acceder.
  *
  * Los controllers e imports se agregan progresivamente en las siguientes fases:
- *   - Fase 2: SuperAdminUsersController  (gestión de prestamistas)            ✅
- *   - Fase 3: SuperAdminViewsController  (ver carteras ajenas — solo lectura) ✅
- *   - Fase 4: SuperAdminStatsController  (stats y dashboard por prestamista)  ✅
- *   - Fase 5: SuperAdminOverviewController (vista global de plataforma)
+ *   - Fase 2: SuperAdminUsersController    (gestión de prestamistas)            ✅
+ *   - Fase 3: SuperAdminViewsController    (ver carteras ajenas — solo lectura) ✅
+ *   - Fase 4: SuperAdminStatsController    (stats y dashboard por prestamista)  ✅
+ *   - Fase 5: SuperAdminOverviewController (vista global de plataforma)         ✅
  */
 @Module({
   imports: [
@@ -35,7 +37,8 @@ import { SuperAdminStatsController } from './controllers/superadmin-stats.contro
     SuperAdminUsersController,
     SuperAdminViewsController,
     SuperAdminStatsController,
+    SuperAdminOverviewController,
   ],
-  providers: [],
+  providers: [SuperAdminService],
 })
 export class SuperAdminModule {}

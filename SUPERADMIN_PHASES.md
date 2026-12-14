@@ -3,7 +3,7 @@
 Documento vivo de referencia que detalla qué hace funcionalmente y cómo se implementó técnicamente cada fase del módulo **Super Admin**, construido bajo el prefijo aislado `/api/superadmin/*` sin modificar ni romper ningún endpoint existente de la app móvil (`prestamosya-mobile`).
 
 > **Rama de desarrollo:** `feat/SuperAdmin`  
-> **Última actualización:** `2026-12-13` (Fases 1, 2, 3 y 4 implementadas)
+> **Última actualización:** `2026-12-13` (Fases 1 a 5 implementadas)
 
 ---
 
@@ -26,7 +26,7 @@ Documento vivo de referencia que detalla qué hace funcionalmente y cómo se imp
 | **Fase 2** | Gestión de Usuarios (Prestamistas) | ✅ Implementada | Alta, listado, consulta, edición/inhabilitación y reset de contraseña de prestamistas (`admin`). |
 | **Fase 3** | Visibilidad de Carteras Ajenas (Solo Lectura) | ✅ Implementada | Consulta de clientes, préstamos, cuotas activas y garantías de cualquier prestamista. |
 | **Fase 4** | Estadísticas y Dashboard por Prestamista | ✅ Implementada | Consulta del Home Dashboard, reporte mensual, historial para gráficas y descarga de PDF mensual por `:userId`. |
-| **Fase 5** | Vista Global Consolidada | ⏳ Pendiente | KPIs agregados de plataforma y búsqueda paginada global de clientes y préstamos. |
+| **Fase 5** | Vista Global Consolidada | ✅ Implementada | KPIs consolidados de plataforma y búsqueda/listado paginado global de clientes y préstamos con su prestamista dueño. |
 | **Fase 6** | Pulido Final | ⏳ Pendiente | Documentación final en `.agents/` (`API.md`, `ARCHITECTURE.md`) y tests globales restantes. |
 
 ---
@@ -193,8 +193,49 @@ Todos `@Get` bajo `/api/superadmin/users/:userId` con `@Roles('superadmin')`:
 
 ---
 
+## Fase 5 — Vista Global Consolidada (Toda la Plataforma)
+
+### ¿Qué hace en términos de funcionalidad?
+
+Brinda al super admin una visión unificada de toda la plataforma sin necesidad de entrar prestamista por prestamista:
+
+- **KPIs globales consolidados (`overview`):** resume en una sola respuesta el total de prestamistas (`total`, `active`, `inactive`), clientes (`total`, `current`, `delinquent`, `noLoan`), préstamos (`active`, `upToDate`, `delinquent`, `delinquencyRate`), capital desplegado en calle (`BOB` y `USD` sin mezclar) e ingresos del mes en curso (`totalCashIn`, `interestCollected`, `capitalRecovered`, `netProfit`), agregando exactamente las métricas oficiales de cada prestamista activo.
+- **Búsqueda global de clientes (paginada):** permite buscar cualquier cliente de la plataforma por nombre, CI o teléfono (`search`), filtrar por estado (`NO_LOAN`, `CURRENT`, `DELINQUENT`) o por prestamista (`userId`), devolviendo cada cliente con su `activeLoanCount` y los datos del prestamista dueño (`owner`).
+- **Listado global de préstamos (paginado):** permite listar préstamos de toda la plataforma con filtros por `status`, `currency` (`BOB`/`USD`), `userId` y búsqueda por nombre/CI del cliente, incluyendo el resumen del cliente y del prestamista dueño (`owner`).
+- **Paginación controlada:** ambos listados globales aceptan `?page=1&limit=20` (máximo `100` por página) y devuelven `meta` con `total`, `page`, `limit` y `totalPages`.
+
+### Endpoints implementados
+
+Todos `@Get` bajo `/api/superadmin` con `@Roles('superadmin')`:
+
+| Método | Ruta | Descripción | Query params |
+|---|---|---|---|
+| `GET` | `/api/superadmin/overview` | KPIs globales consolidados de toda la plataforma | — |
+| `GET` | `/api/superadmin/clients` | Búsqueda global paginada de clientes con su dueño | `search`, `status`, `userId`, `page`, `limit` |
+| `GET` | `/api/superadmin/loans` | Listado global paginado de préstamos con cliente y dueño | `status`, `userId`, `currency`, `search`, `page`, `limit` |
+
+### Implementación técnica
+
+- **DTOs nuevos en `src/modules/superadmin/dto/`:**
+  - `pagination-query.dto.ts` (`PaginationQueryDto`): base reutilizable con `page` (`@Min(1)`, default `1`) y `limit` (`@Min(1)`, `@Max(100)`, default `20`).
+  - `search-global-clients.query.dto.ts` (`SearchGlobalClientsQueryDto`): extiende `PaginationQueryDto` con `search` (trimmed), `status` (`@IsIn(['NO_LOAN', 'CURRENT', 'DELINQUENT'])`) y `userId` (trimmed).
+  - `list-global-loans.query.dto.ts` (`ListGlobalLoansQueryDto`): extiende `PaginationQueryDto` con `status`, `currency` (`BOB` | `USD`), `userId` y `search`.
+  - `superadmin-overview-response.dto.ts`: DTOs tipados para Swagger (`PlatformOverviewResponseDto`, `PaginatedGlobalClientsResponseDto`, `PaginatedGlobalLoansResponseDto`, `OwnerSummaryDto`, `PaginationMetaDto`).
+- **Lógica consolidada en `SuperAdminService` (`src/modules/superadmin/superadmin.service.ts`):**
+  - `getPlatformOverview()`: consulta todos los usuarios `role='admin'`, contabiliza activos/inactivos y agrega `GetHomeDashboardUseCase.execute(id)` + `StatsService.getMonthlyStats(id, year, month)` sobre prestamistas activos en lotes acotados (`OVERVIEW_BATCH_SIZE = 10`) para proteger el pool de PostgreSQL, redondeando acumulados a 2 decimales sin duplicar ninguna fórmula financiera.
+  - `searchClients(query)` y `listAllLoans(query)`: ejecutan consultas paginadas en paralelo (`Promise.all([findMany, count])`), filtrando clientes con `deletedAt: null` y dueños `role='admin'`, formateando `@db.Date` en UTC puro (`YYYY-MM-DD`) y sin exponer `passwordHash`.
+- **Controlador, módulo y Swagger:**
+  - `src/modules/superadmin/controllers/superadmin-overview.controller.ts` (`SuperAdminOverviewController`).
+  - `src/modules/superadmin/superadmin.docs.ts`: agregados `ApiSuperAdminPlatformOverviewDoc`, `ApiSuperAdminSearchGlobalClientsDoc` y `ApiSuperAdminListGlobalLoansDoc` (y limpiado un bloque duplicado previo de Fase 4).
+  - `src/modules/superadmin/superadmin.module.ts`: registrado `SuperAdminService` en `providers` y `SuperAdminOverviewController` en `controllers`.
+- **Tests:**
+  - `src/testing/prisma.mock.ts`: agregado `count` al mock de `client` y `loan`.
+  - `src/modules/superadmin/superadmin.service.spec.ts`: 6 tests unitarios cubriendo agregación de overview, 0 prestamistas activos, procesamiento por lotes (>10 usuarios), paginación/filtros de clientes y préstamos, y acotamiento defensivo de `limit <= 100`.
+  - `src/modules/superadmin/controllers/superadmin-overview.controller.spec.ts`: 3 tests unitarios de delegación y envelope `{ data }`.
+
+---
+
 ## Próximas Fases (Pendientes)
 
-- **Fase 5 — Vista Global Consolidada:** crear `SuperAdminService` y `SuperAdminOverviewController` para `GET /api/superadmin/overview` (reutilizando `GetHomeDashboardUseCase` por usuario sin duplicar lógica financiera), `GET /api/superadmin/clients` y `GET /api/superadmin/loans` con paginación (`page`, `limit`).
-- **Fase 6 — Pulido Final:** completar tests unitarios de `SuperAdminService` y actualizar `.agents/API.md` y `.agents/ARCHITECTURE.md`.
+- **Fase 6 — Pulido Final:** actualizar `.agents/API.md` y `.agents/ARCHITECTURE.md` con el inventario completo de endpoints y la estructura final del módulo `superadmin/`.
 

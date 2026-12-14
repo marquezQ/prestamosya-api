@@ -18,6 +18,7 @@ export interface PrismaServiceMock {
   client: {
     findMany: jest.Mock;
     findFirst: jest.Mock;
+    count: jest.Mock;
     create: jest.Mock;
     update: jest.Mock;
     delete: jest.Mock;
@@ -33,6 +34,7 @@ export interface PrismaServiceMock {
   loan: {
     findMany: jest.Mock;
     findFirst: jest.Mock;
+    count: jest.Mock;
     create: jest.Mock;
     update: jest.Mock;
   };
@@ -62,6 +64,7 @@ export function createPrismaMock(): PrismaServiceMock {
     client: {
       findMany: jest.fn(),
       findFirst: jest.fn(),
+      count: jest.fn(),
       create: jest.fn(),
       update: jest.fn(),
       delete: jest.fn(),
@@ -77,6 +80,7 @@ export function createPrismaMock(): PrismaServiceMock {
     loan: {
       findMany: jest.fn(),
       findFirst: jest.fn(),
+      count: jest.fn(),
       create: jest.fn(),
       update: jest.fn(),
     },
